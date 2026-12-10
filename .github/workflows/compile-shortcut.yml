@@ -1,0 +1,69 @@
+name: Compile and Sign Random Course Selector
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-sign:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download shortcut-cli
+        run: |
+          git clone --depth 1 \
+            https://github.com/Wuvomi/shortcut-cli.git \
+            "$RUNNER_TEMP/shortcut-cli"
+
+      - name: Compile shortcut-source.json
+        run: |
+          python "$RUNNER_TEMP/shortcut-cli/shortcut_cli.py" compile \
+            shortcut-source.json \
+            --no-sign \
+            -o Random-Course-Selector-unsigned.shortcut
+
+      - name: Sign with Shortcuty
+        run: |
+          curl --fail --show-error --silent \
+            --form 'file=@Random-Course-Selector-unsigned.shortcut;filename=Random-Course-Selector.shortcut' \
+            --output Random-Course-Selector.shortcut \
+            https://sign.shortcuty.app/api/v1/sign
+
+      - name: Verify signed shortcut
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("Random-Course-Selector.shortcut")
+
+          if not path.is_file():
+              raise SystemExit("Signed shortcut not found!")
+
+          if path.read_bytes()[:4] != b"AEA1":
+              raise SystemExit("Invalid signed shortcut!")
+
+          print(f"Successfully signed: {path.name}")
+          PY
+
+      - name: Upload to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" \
+            Random-Course-Selector.shortcut \
+            --clobber
+
+      - name: Clean up unsigned shortcut
+        if: always()
+        run: rm -f Random-Course-Selector-unsigned.shortcut
