@@ -1,11 +1,13 @@
 name: Compile and Sign Random Course Selector
 
 on:
-  release:
-    types: [published]
+  push:
+    paths:
+      - shortcut-source.json
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-and-sign:
@@ -56,13 +58,13 @@ jobs:
           print(f"Successfully signed: {path.name}")
           PY
 
-      - name: Upload to GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "$GITHUB_REF_NAME" \
-            Random-Course-Selector.shortcut \
-            --clobber
+      - name: Upload signed shortcut artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Random-Course-Selector-shortcut
+          path: Random-Course-Selector.shortcut
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Clean up unsigned shortcut
         if: always()
